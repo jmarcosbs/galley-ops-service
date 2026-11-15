@@ -16,6 +16,7 @@ services:
       POSTGRES_HOST: "${POSTGRES_HOST:-host.docker.internal}"
       POSTGRES_PORT: "5432"
       REDIS_HOST: redis
+      PRINTER_SERVER_URL: "${PRINTER_SERVER_URL:-http://driver:8000}"
     volumes:
       - .:/app
     extra_hosts:
@@ -39,6 +40,7 @@ services:
       POSTGRES_HOST: "${POSTGRES_HOST:-host.docker.internal}"
       POSTGRES_PORT: "5432"
       REDIS_HOST: redis
+      PRINTER_SERVER_URL: "${PRINTER_SERVER_URL:-http://driver:8000}"
     volumes:
       - .:/app
     extra_hosts:
@@ -62,6 +64,7 @@ services:
       POSTGRES_HOST: "${POSTGRES_HOST:-host.docker.internal}"
       POSTGRES_PORT: "5432"
       REDIS_HOST: redis
+      PRINTER_SERVER_URL: "${PRINTER_SERVER_URL:-http://driver:8000}"
     volumes:
       - .:/app
     extra_hosts:
@@ -85,6 +88,7 @@ services:
       POSTGRES_HOST: "${POSTGRES_HOST:-host.docker.internal}"
       POSTGRES_PORT: "5432"
       REDIS_HOST: redis
+      PRINTER_SERVER_URL: "${PRINTER_SERVER_URL:-http://driver:8000}"
     volumes:
       - .:/app
     extra_hosts:
@@ -108,6 +112,7 @@ services:
       POSTGRES_HOST: "${POSTGRES_HOST:-host.docker.internal}"
       POSTGRES_PORT: "5432"
       REDIS_HOST: redis
+      PRINTER_SERVER_URL: "${PRINTER_SERVER_URL:-http://driver:8000}"
     volumes:
       - .:/app
     extra_hosts:
