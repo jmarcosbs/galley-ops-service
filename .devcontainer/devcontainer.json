@@ -1,7 +1,12 @@
 {
   "name": "galley-ops-backend",
   "image": "mcr.microsoft.com/devcontainers/python:3.11",
-  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y git-flow && pip install --upgrade pip && pip install -r requirements.txt",
+  "workspaceMount": "source=${localWorkspaceFolder}/..,target=/workspaces,type=bind",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "mounts": [
+    "source=${localEnv:HOME}/.codex,target=/home/vscode/.codex,type=bind,consistency=cached"
+  ],
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y git git-flow && pip install --upgrade pip && pip install -r requirements.txt",
   "containerEnv": {
     "DJANGO_SETTINGS_MODULE": "core.settings",
     "PYTHONDONTWRITEBYTECODE": "1",
