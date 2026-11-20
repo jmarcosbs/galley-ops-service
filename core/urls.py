@@ -20,6 +20,7 @@ from django.urls import include, path
 
 
 urlpatterns = [
+    path("api/telegram/", include("telegram.urls")),
     path("admin/", admin.site.urls),
     path("api/", include("menu.urls")),
     path("api/", include("users.urls")),

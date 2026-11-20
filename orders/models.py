@@ -1,3 +1,4 @@
+from django.conf import settings
 from typing import Any, cast
 
 from django.contrib.auth.models import User
@@ -222,3 +223,36 @@ class TicketSettlementItem(CommonUUIDModel, CommonTimedModel):
             self.settlement.ticket.refresh_status_from_orders()
 
         return result
+
+
+class OrderDraft(CommonTimedModel):
+    class Status(models.TextChoices):
+        PROCESSING = 'processing', 'Processando'
+        AWAITING = 'awaiting_confirmation', 'Aguardando confirmação'
+        CONFIRMED = 'confirmed', 'Confirmado'
+        CANCELLED = 'cancelled', 'Cancelado'
+        EXPIRED = 'expired', 'Expirado'
+        FAILED = 'failed', 'Falhou'
+
+    source = models.OneToOneField('telegram.TelegramUpdate', on_delete=models.PROTECT, related_name='draft')
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    chat_id = models.BigIntegerField()
+    source_message_id = models.BigIntegerField()
+    summary_message_id = models.BigIntegerField(null=True, blank=True)
+    transcript = models.TextField(blank=True)
+    parsed_payload = models.JSONField(default=dict)
+    version = models.PositiveIntegerField(default=1)
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.PROCESSING)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    ticket = models.ForeignKey(Ticket, null=True, blank=True, on_delete=models.PROTECT)
+    order = models.OneToOneField(Order, null=True, blank=True, on_delete=models.PROTECT)
+    failure_code = models.CharField(max_length=100, blank=True)
+    delivered_status = models.CharField(max_length=24, blank=True)
+    delivery_lease_until = models.DateTimeField(null=True, blank=True)
+
+
+class OrderDispatch(CommonTimedModel):
+    """Durable intent to publish operational effects, saved with the order."""
+    order = models.OneToOneField(Order, on_delete=models.CASCADE, related_name='dispatch')
+    notification_enqueued = models.BooleanField(default=False)
+    printing_enqueued = models.BooleanField(default=False)

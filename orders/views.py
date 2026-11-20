@@ -36,7 +36,8 @@ from orders.models import (
     TicketSettlementItem,
     TicketStatus,
 )
-from orders.services import broadcast_open_tables, cancel_ticket_settlement
+from orders.services import (broadcast_open_tables, cancel_ticket_settlement,
+                             create_order, _create_dish_order_from_payload)
 from orders.types import (
     SerializedOrderDataType,
     SerializedSettlementDataType,
@@ -53,50 +54,6 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-def _create_dish_order_from_payload(
-    order: Order, dish_data: dict[str, Any]
-) -> DishOrder:
-    """
-    Cria um DishOrder (e relacionamentos) a partir de dados validados do serializer.
-    """
-    if dish_data.get("dish_uuid"):
-        dish = Dish.objects.get(uuid=dish_data["dish_uuid"])
-        dish_order = DishOrder.objects.create(
-            order=order,
-            dish=dish,
-            quantity=dish_data["amount"],
-            note=dish_data.get("dish_note"),
-        )
-
-        for side_dish_data in dish_data.get("side_dishes", []):
-            side_dish = SideDish.objects.get(uuid=side_dish_data["side_dish_uuid"])
-            option = dish.side_dish_options.filter(side_dishes=side_dish).first()
-            if not option:
-                raise ValidationError(
-                    f"Acompanhamento {side_dish} não disponível para {dish}."
-                )
-            DishOrderSideDish.objects.create(
-                dish_order=dish_order, option=option, side_dish=side_dish
-            )
-    else:
-        custom_data = dish_data["custom_dish"]
-        ncm = NCM.objects.get(code=custom_data["ncm"])
-
-        custom_dish = CustomDish.objects.create(
-            name=custom_data["name"],
-            price=custom_data["price"],
-            ncm=ncm,
-            department=custom_data["department"],
-        )
-
-        dish_order = DishOrder.objects.create(
-            order=order,
-            custom_dish=custom_dish,
-            quantity=dish_data["amount"],
-            note=dish_data.get("dish_note"),
-        )
-
-    return dish_order
 
 
 @method_decorator(idempotency_key(), name="dispatch")
@@ -118,48 +75,8 @@ class OrderView(APIView):
             SerializedOrderDataType, serializer.validated_data
         )
 
-        ticket_number = serialized_order_data["ticket"]
-        is_outside = serialized_order_data.get("is_outside", False)
-
-        order: Order | None = None
-
         try:
-            with cast(AbstractContextManager, transaction.atomic()):
-                ticket = Ticket.objects.filter(
-                    number=ticket_number,
-                    is_outside=is_outside,
-                    status__in=[TicketStatus.OPEN, TicketStatus.PARTIALLY_CLOSED],
-                ).first()
-
-                if not ticket:
-                    ticket = Ticket.objects.create(
-                        number=ticket_number,
-                        created_by=user,
-                        status=TicketStatus.OPEN,
-                        is_outside=is_outside,
-                    )
-
-                order = Order.objects.create(
-                    ticket=ticket,
-                    waiter=user,
-                    note=serialized_order_data.get("general_note"),
-                )
-
-                for dish_data in serialized_order_data["dishes"]:
-                    _create_dish_order_from_payload(order, dish_data)
-
-                order_id_for_tasks = order.id
-
-                transaction.on_commit(
-                    lambda oid=order_id_for_tasks: send_order_notification_task.delay(
-                        oid
-                    )
-                )
-                transaction.on_commit(
-                    lambda oid=order_id_for_tasks: print_order_task.delay(oid)
-                )
-
-                broadcast_open_tables()
+            create_order(actor=user, payload=serialized_order_data)
 
         except ValidationError as exc:
             return Response(

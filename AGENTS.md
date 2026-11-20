@@ -6,6 +6,8 @@ Este backend faz parte de um sistema usado na operação real de um restaurante.
 
 ## Como implementar
 
+- Trabalhe sempre no workspace atual indicado pelo usuário. Não crie nem use outro checkout ou worktree por iniciativa própria; só faça isso se o usuário solicitar explicitamente.
+- Não crie commits automaticamente. Faça commits somente quando o usuário solicitar explicitamente.
 - Implemente tarefas completas quando solicitado, explicando decisões relevantes.
 - Escreva código simples, direto e legível. O usuário deve conseguir entender claramente o que foi implementado.
 - Siga os padrões e a estrutura já existentes no backend.
