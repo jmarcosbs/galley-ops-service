@@ -5,6 +5,7 @@ from django.test import TestCase, override_settings
 
 from orders.tests.fixtures import waiter
 from telegram.models import TelegramAccount, TelegramUpdate
+from telegram.client import TelegramTransportError
 
 
 def voice_update(update_id=1, **message_changes):
@@ -46,18 +47,46 @@ class WebhookTests(TestCase):
         self.assertEqual(TelegramUpdate.objects.count(), 0)
 
     @patch("telegram.tasks.process_telegram_update_task.delay")
-    def test_duplicate_event_queued_once(self, delay):
+    @patch("telegram.views.TelegramClient")
+    def test_duplicate_event_queued_once(self, api, delay):
         with self.captureOnCommitCallbacks(execute=True):
             self.post(voice_update())
             self.post(voice_update())
         self.assertEqual(TelegramUpdate.objects.count(), 1)
         delay.assert_called_once()
+        api.return_value.send_private_message.assert_called_once_with(
+            123, "Analisando áudio..."
+        )
+
+    @patch("telegram.views.enqueue_update")
+    @patch("telegram.views.TelegramClient")
+    def test_voice_ack_precedes_processing(self, api, enqueue):
+        def verify_ack(update_pk):
+            api.return_value.send_private_message.assert_called_once_with(
+                123, "Analisando áudio..."
+            )
+
+        enqueue.side_effect = verify_ack
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.post(voice_update()).status_code, 200)
+        enqueue.assert_called_once()
+
+    @patch("telegram.views.enqueue_update")
+    @patch("telegram.views.TelegramClient")
+    def test_ack_failure_still_queues_voice(self, api, enqueue):
+        api.return_value.send_private_message.side_effect = TelegramTransportError(
+            "Telegram API failed"
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.post(voice_update()).status_code, 200)
+        enqueue.assert_called_once()
 
     @patch(
         "telegram.tasks.process_telegram_update_task.delay",
         side_effect=OSError("broker down"),
     )
-    def test_pending_update_recovers_after_broker_failure(self, delay):
+    @patch("telegram.views.TelegramClient")
+    def test_pending_update_recovers_after_broker_failure(self, api, delay):
         with self.captureOnCommitCallbacks(execute=True):
             response = self.post(voice_update())
         self.assertEqual(response.status_code, 200)

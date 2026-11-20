@@ -1,7 +1,7 @@
 from html import escape
 
 from menu.models import Dish, SideDish
-from orders.models import OrderDraft
+from orders.models import OrderDraft, TicketCloseDraft
 
 RETRY_AUDIO = (
     "Não foi possível interpretar o pedido com segurança. Envie um novo áudio."
@@ -13,6 +13,74 @@ TECHNICAL_ERROR = (
 
 class SummaryTooLong(ValueError):
     pass
+
+
+def render_close_draft(draft: TicketCloseDraft) -> tuple[str, dict]:
+    table = ("R" if draft.is_outside else "") + str(draft.table_number)
+    return f"Confirma o fechamento total da mesa {table}? A conta será fechada.", {
+        "inline_keyboard": [
+            [
+                {
+                    "text": "Confirmar",
+                    "callback_data": f"close:confirm:{draft.pk}:{draft.version}",
+                },
+                {
+                    "text": "Cancelar",
+                    "callback_data": f"close:cancel:{draft.pk}:{draft.version}",
+                },
+            ]
+        ]
+    }
+
+
+def render_close_result(draft: TicketCloseDraft) -> str:
+    table = ("R" if draft.is_outside else "") + str(draft.table_number)
+    if draft.status == TicketCloseDraft.Status.CONFIRMED:
+        return f"Conta da mesa {table} fechada."
+    if draft.status == TicketCloseDraft.Status.CANCELLED:
+        return f"Fechamento da mesa {table} cancelado."
+    if draft.status == TicketCloseDraft.Status.EXPIRED:
+        return "Confirmação expirada. Envie um novo áudio."
+    if draft.status == TicketCloseDraft.Status.NEEDS_REVIEW:
+        return (
+            "Não foi possível confirmar o resultado fiscal. "
+            "Confira a conta no sistema antes de tentar novamente."
+        )
+    if draft.failure_code == "missing_table":
+        return "Refaça o pedido e informe o número da mesa"
+    if draft.failure_code == "ambiguous_table":
+        return "Informe apenas uma mesa para fechar a conta. Envie um novo áudio."
+    if draft.failure_code == "partial_not_supported":
+        return (
+            "Por enquanto, só é possível fechar a conta inteira. "
+            "Envie um novo áudio."
+        )
+    if draft.failure_code == "table_unavailable":
+        return (
+            "Mesa não encontrada ou sem itens pendentes. "
+            "Confira o número e envie um novo áudio."
+        )
+    if draft.failure_code == "technical":
+        return (
+            "Não foi possível processar o fechamento no momento. "
+            "Tente novamente em instantes."
+        )
+    return (
+        "Não foi possível interpretar o fechamento com segurança. "
+        "Envie um novo áudio."
+    )
+
+
+def render_closed_close_draft(draft: TicketCloseDraft) -> tuple[str, dict]:
+    summary, _ = render_close_draft(draft)
+    return summary + "\n" + render_close_result(draft), {
+        "inline_keyboard": [
+            [
+                {"text": "Confirmar", "disabled": {}},
+                {"text": "Cancelar", "disabled": {}},
+            ]
+        ]
+    }
 
 
 def render_draft(draft: OrderDraft) -> tuple[str, dict]:

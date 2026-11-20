@@ -1,4 +1,5 @@
 import json
+import logging
 import secrets
 
 from django.conf import settings
@@ -10,6 +11,21 @@ from django.views.decorators.http import require_POST
 from telegram.client import TelegramClient, TelegramTransportError
 from telegram.models import TelegramAccount, TelegramUpdate
 from telegram.tasks import enqueue_update
+
+logger = logging.getLogger(__name__)
+
+
+def _acknowledge_and_enqueue(update_pk: int, voice_chat_id: int | None) -> None:
+    if voice_chat_id is not None:
+        try:
+            TelegramClient().send_private_message(voice_chat_id, "Analisando áudio...")
+        except TelegramTransportError as exc:
+            logger.warning(
+                "Telegram voice acknowledgement %s failed (%s)",
+                update_pk,
+                type(exc).__name__,
+            )
+    enqueue_update(update_pk)
 
 
 def sender_and_message(payload: dict):
@@ -55,7 +71,13 @@ def webhook(request):
             defaults={"payload": payload},
         )
         if created:
-            transaction.on_commit(lambda: enqueue_update(event.pk))
+            chat_id = message.get("chat", {}).get("id")
+            voice_chat_id = (
+                chat_id if "voice" in message and type(chat_id) is int else None
+            )
+            transaction.on_commit(
+                lambda: _acknowledge_and_enqueue(event.pk, voice_chat_id)
+            )
     callback = payload.get("callback_query")
     if callback and callback.get("id"):
         try:

@@ -31,7 +31,7 @@ class ProcessingTests(TestCase):
         )
         self.transcribe = self.transcribe_patch.start()
         self.parse_patch = patch(
-            "telegram.processing.parse_order", return_value=interpretation(self.item)
+            "telegram.order_flow.parse_order", return_value=interpretation(self.item)
         )
         self.parse = self.parse_patch.start()
         self.queue_patch = patch("telegram.tasks.deliver_draft_result.delay")
