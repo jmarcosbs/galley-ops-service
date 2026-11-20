@@ -80,6 +80,8 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework",
     "menu",
+    "ai.apps.AiConfig",
+    "telegram.apps.TelegramConfig",
     "common",
     "dashboard",
     "orders.apps.OrdersConfig",
@@ -309,4 +311,19 @@ LOGGING = {
             "propagate": False,
         },
     },
+}
+
+# Explicit Vertex configuration; no network access during Django startup.
+AI_MODEL = os.environ.get("AI_MODEL", "")
+GOOGLE_CLOUD_PROJECT = os.environ.get("GOOGLE_CLOUD_PROJECT", "famous-fiber-400521")
+GOOGLE_CLOUD_LOCATION = os.environ.get("GOOGLE_CLOUD_LOCATION", "global")
+
+TELEGRAM_TOKEN = os.environ.get('TELEGRAM_TOKEN', '')
+
+TELEGRAM_WEBHOOK_SECRET = os.environ.get('TELEGRAM_WEBHOOK_SECRET', '')
+TELEGRAM_BOT_KEY = os.environ.get('TELEGRAM_BOT_KEY', TELEGRAM_TOKEN.split(':')[0] or 'default')
+TELEGRAM_MAX_VOICE_SECONDS = int(os.environ.get('TELEGRAM_MAX_VOICE_SECONDS', '60'))
+TELEGRAM_MAX_VOICE_BYTES = int(os.environ.get('TELEGRAM_MAX_VOICE_BYTES', str(10 * 1024 * 1024)))
+CELERY_BEAT_SCHEDULE = {
+    'recover-telegram-updates': {'task': 'telegram.tasks.recover_pending_updates', 'schedule': 60.0},
 }
