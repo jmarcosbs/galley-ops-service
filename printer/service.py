@@ -2,6 +2,7 @@ import os
 from datetime import date
 from urllib.parse import urlsplit, urlunsplit
 from decimal import Decimal
+from typing import Literal
 from django.utils import timezone
 
 from printer.client import PrinterClient
@@ -47,7 +48,9 @@ class PrintService:
         fallback = os.environ.get("NFCE_ACCESS_KEY_URL_FALLBACK", "").strip()
         return fallback
 
-    def print_order(self, order: Order) -> tuple[bool, int, str]:
+    def print_order(
+        self, order: Order, department: Literal["kitchen", "bar"]
+    ) -> tuple[bool, int, str]:
 
         def _build_order_input(department: str) -> PrinterOrderInputType | None:
             dish_orders = order.dish_orders.select_related(
@@ -98,44 +101,17 @@ class PrintService:
                 is_outside=order.ticket.is_outside,
             )
 
-        input_for_kitchen = _build_order_input("kitchen")
-        input_for_bar = _build_order_input("bar")
+        payload = _build_order_input(department)
+        if payload is None:
+            return (True, 202, "")
 
-        responses: list = []
-        errors: list[str] = []
-
-        def _safe_print(send_fn, payload, label: str):
-            if not payload:
-                return
-            try:
-                response = send_fn(payload)
-                responses.append(response)
-            except Exception as exc:  # pragma: no cover - log/propagate aggregated
-                errors.append(f"{label}: {exc}")
-
-        _safe_print(self.client.print_kitchen, input_for_kitchen, "kitchen")
-        _safe_print(self.client.print_bar, input_for_bar, "bar")
-
-        success = (
-            not errors and all(resp.status_code == 202 for resp in responses)
-            if responses
-            else not errors
+        send = (
+            self.client.print_kitchen
+            if department == "kitchen"
+            else self.client.print_bar
         )
-
-        primary_response = responses[0] if responses else None
-        if primary_response:
-            status_code = primary_response.status_code
-            response_parts = [primary_response.text] if primary_response.text else []
-        else:
-            status_code = 202 if success else 500
-            response_parts = []
-
-        if errors:
-            response_parts.append("; ".join(errors))
-
-        response_text = " | ".join(part for part in response_parts if part)
-
-        return (success, status_code, response_text)
+        response = send(payload)
+        return (response.status_code == 202, response.status_code, response.text)
 
     def print_bill(self, settlement: TicketSettlement) -> tuple[bool, int, str]:
         ticket = settlement.ticket

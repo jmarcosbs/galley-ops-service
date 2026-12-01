@@ -221,12 +221,17 @@ def dispatch_order_effects(order_id: int) -> None:
     This is recoverable publication, not exactly-once physical printing.
     """
     from orders.models import OrderDispatch
-    from orders.tasks import print_order_task, send_order_notification_task
+    from orders.tasks import (
+        print_bar_order_task,
+        print_kitchen_order_task,
+        send_order_notification_task,
+    )
 
     dispatch = OrderDispatch.objects.select_for_update().get(order_id=order_id)
     for field, task in (
         ("notification_enqueued", send_order_notification_task),
-        ("printing_enqueued", print_order_task),
+        ("kitchen_enqueued", print_kitchen_order_task),
+        ("bar_enqueued", print_bar_order_task),
     ):
         if getattr(dispatch, field):
             continue

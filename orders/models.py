@@ -285,4 +285,5 @@ class OrderDispatch(CommonTimedModel):
     """Durable intent to publish operational effects, saved with the order."""
     order = models.OneToOneField(Order, on_delete=models.CASCADE, related_name='dispatch')
     notification_enqueued = models.BooleanField(default=False)
-    printing_enqueued = models.BooleanField(default=False)
+    kitchen_enqueued = models.BooleanField(default=False)
+    bar_enqueued = models.BooleanField(default=False)

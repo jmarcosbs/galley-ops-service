@@ -106,7 +106,9 @@ def recover_pending_updates() -> None:
 
     for order_id in (
         OrderDispatch.objects.filter(
-            Q(notification_enqueued=False) | Q(printing_enqueued=False)
+            Q(notification_enqueued=False)
+            | Q(kitchen_enqueued=False)
+            | Q(bar_enqueued=False)
         )
         .values_list("order_id", flat=True)
         .iterator()

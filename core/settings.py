@@ -157,6 +157,8 @@ CELERY_TASK_SOFT_TIME_LIMIT = int(os.environ.get("CELERY_TASK_SOFT_TIME_LIMIT", 
 CELERY_TASK_QUEUES = (
     Queue("default", Exchange("default"), routing_key="default"),
     Queue("notifications", Exchange("notifications"), routing_key="notifications"),
+    Queue("kitchen", Exchange("kitchen"), routing_key="kitchen"),
+    Queue("bar", Exchange("bar"), routing_key="bar"),
     Queue("printing", Exchange("printing"), routing_key="printing"),
 )
 CELERY_TASK_DEFAULT_QUEUE = "default"

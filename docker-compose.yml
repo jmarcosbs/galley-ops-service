@@ -109,6 +109,60 @@ services:
       redis:
         condition: service_started
 
+  celery-kitchen:
+    build:
+      context: .
+    command: celery -A core worker -l info --concurrency=1 --queues=kitchen
+    env_file:
+      - .env
+    environment:
+      DJANGO_SETTINGS_MODULE: "${DJANGO_SETTINGS_MODULE:-core.settings}"
+      PYTHONUNBUFFERED: "1"
+      POSTGRES_DB: "${POSTGRES_DB:-app}"
+      POSTGRES_USER: "${POSTGRES_USER:-postgres}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-postgres}"
+      POSTGRES_HOST: "${POSTGRES_HOST:-postgres}"
+      POSTGRES_PORT: "5432"
+      REDIS_HOST: redis
+      PRINTER_SERVER_URL: "${PRINTER_SERVER_URL:-http://driver:8000}"
+    volumes:
+      - .:/app
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  celery-bar:
+    build:
+      context: .
+    command: celery -A core worker -l info --concurrency=1 --queues=bar
+    env_file:
+      - .env
+    environment:
+      DJANGO_SETTINGS_MODULE: "${DJANGO_SETTINGS_MODULE:-core.settings}"
+      PYTHONUNBUFFERED: "1"
+      POSTGRES_DB: "${POSTGRES_DB:-app}"
+      POSTGRES_USER: "${POSTGRES_USER:-postgres}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-postgres}"
+      POSTGRES_HOST: "${POSTGRES_HOST:-postgres}"
+      POSTGRES_PORT: "5432"
+      REDIS_HOST: redis
+      PRINTER_SERVER_URL: "${PRINTER_SERVER_URL:-http://driver:8000}"
+    volumes:
+      - .:/app
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
   celery-printing:
     build:
       context: .

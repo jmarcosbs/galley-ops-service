@@ -52,42 +52,69 @@ class CreationTests(TestCase):
         self.assertEqual(Order.objects.count(), 0)
         self.assertEqual(Ticket.objects.count(), 0)
 
-    @patch("orders.tasks.print_order_task.delay")
+    @patch("orders.tasks.print_bar_order_task.delay")
+    @patch("orders.tasks.print_kitchen_order_task.delay")
     @patch("orders.tasks.send_order_notification_task.delay")
-    def test_effects_only_after_commit(self, notify, printing):
+    def test_effects_only_after_commit(self, notify, kitchen, bar):
         with self.captureOnCommitCallbacks(execute=True):
             order = create_order(actor=self.user, payload=payload(self.item))
-            self.assertFalse(printing.called)
-        printing.assert_called_once_with(order.pk)
+            self.assertFalse(kitchen.called)
+            self.assertFalse(bar.called)
+        kitchen.assert_called_once_with(order.pk)
+        bar.assert_called_once_with(order.pk)
         notify.assert_called_once_with(order.pk)
 
 
 class DispatchRecoveryTests(TestCase):
     setUp = CreationTests.setUp
 
-    @patch(
-        "orders.tasks.print_order_task.delay", side_effect=OSError("broker unavailable")
-    )
+    @patch("orders.tasks.print_bar_order_task.delay", side_effect=OSError("broker unavailable"))
+    @patch("orders.tasks.print_kitchen_order_task.delay", side_effect=OSError("broker unavailable"))
     @patch(
         "orders.tasks.send_order_notification_task.delay",
         side_effect=OSError("broker unavailable"),
     )
-    def test_broker_failure_preserves_pending_dispatch(self, notify, printing):
+    def test_broker_failure_preserves_pending_dispatch(self, notify, kitchen, bar):
         from orders.models import OrderDispatch
         from telegram.tasks import recover_pending_updates
 
         with self.captureOnCommitCallbacks(execute=True):
             order = create_order(actor=self.user, payload=payload(self.item))
         dispatch = OrderDispatch.objects.get(order=order)
-        self.assertFalse(dispatch.printing_enqueued)
+        self.assertFalse(dispatch.kitchen_enqueued)
+        self.assertFalse(dispatch.bar_enqueued)
         self.assertFalse(dispatch.notification_enqueued)
         self.assertEqual(Order.objects.count(), 1)
-        notify.side_effect = printing.side_effect = None
+        notify.side_effect = kitchen.side_effect = bar.side_effect = None
         recover_pending_updates()
         dispatch.refresh_from_db()
-        self.assertTrue(dispatch.printing_enqueued)
+        self.assertTrue(dispatch.kitchen_enqueued)
+        self.assertTrue(dispatch.bar_enqueued)
         self.assertTrue(dispatch.notification_enqueued)
         recover_pending_updates()
-        self.assertEqual(printing.call_count, 2)
+        self.assertEqual(kitchen.call_count, 2)
+        self.assertEqual(bar.call_count, 2)
         self.assertEqual(notify.call_count, 2)
         self.assertEqual(Order.objects.count(), 1)
+
+    @patch("orders.tasks.print_bar_order_task.delay", side_effect=OSError("broker unavailable"))
+    @patch("orders.tasks.print_kitchen_order_task.delay")
+    @patch("orders.tasks.send_order_notification_task.delay")
+    def test_recovery_only_retries_the_failed_department(self, notify, kitchen, bar):
+        from orders.models import OrderDispatch
+        from telegram.tasks import recover_pending_updates
+
+        with self.captureOnCommitCallbacks(execute=True):
+            order = create_order(actor=self.user, payload=payload(self.item))
+        dispatch = OrderDispatch.objects.get(order=order)
+        self.assertTrue(dispatch.kitchen_enqueued)
+        self.assertFalse(dispatch.bar_enqueued)
+        self.assertTrue(dispatch.notification_enqueued)
+
+        bar.side_effect = None
+        recover_pending_updates()
+        dispatch.refresh_from_db()
+        self.assertTrue(dispatch.bar_enqueued)
+        kitchen.assert_called_once_with(order.pk)
+        notify.assert_called_once_with(order.pk)
+        self.assertEqual(bar.call_count, 2)

@@ -95,6 +95,42 @@ services:
     depends_on:
       - redis
 
+  celery-kitchen:
+    build:
+      context: .
+    command: >
+      celery -A core worker
+      --loglevel=info
+      --concurrency=1
+      --queues=kitchen
+    env_file:
+      - .env
+    environment:
+      <<: *django-env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    depends_on:
+      - redis
+
+  celery-bar:
+    build:
+      context: .
+    command: >
+      celery -A core worker
+      --loglevel=info
+      --concurrency=1
+      --queues=bar
+    env_file:
+      - .env
+    environment:
+      <<: *django-env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    depends_on:
+      - redis
+
   celery-printing:
     build:
       context: .
