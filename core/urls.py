@@ -16,10 +16,12 @@ Including another URLconf
 """
 
 from django.contrib import admin
+from django.http import HttpResponse
 from django.urls import include, path
 
 
 urlpatterns = [
+    path("health/", lambda request: HttpResponse("ok")),
     path("api/telegram/", include("telegram.urls")),
     path("admin/", admin.site.urls),
     path("api/", include("menu.urls")),

@@ -10,7 +10,7 @@ from ai.schemas import MenuSnapshot
 
 
 class Command(BaseCommand):
-    help = "Run explicitly requested paid Vertex evaluations with a synthetic menu."
+    help = "Run explicitly requested paid OpenAI evaluations with a synthetic menu."
 
     def add_arguments(self, parser):
         parser.add_argument("--fixtures", required=True)

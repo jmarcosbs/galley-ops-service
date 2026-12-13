@@ -5,6 +5,7 @@ import logging
 from typing import Optional, cast
 from lxml import etree
 from pynfe.processamento.comunicacao import ComunicacaoSefaz
+from nfce.certificate import certificate_for_pynfe
 from pynfe.utils.flags import NAMESPACE_NFE
 from orders.models import TicketSettlementItem, TicketSettlement
 from nfce.types import (
@@ -35,10 +36,9 @@ logger = logging.getLogger(__name__)
 
 class NFCeService:
     def __init__(self):
-        self.certificado = os.environ.get("CERTIFICATE_LOCATION")
-        self.senha = os.environ.get("CERTIFICATE_PASSWORD")
+        self.certificado, self.senha = certificate_for_pynfe()
         self.uf = os.environ.get("CERTIFICATE_UF", "sc")
-        self.homologacao = os.environ.get("DEBUG", "true") == "true"
+        self.homologacao = os.environ.get("NFCE_ENVIRONMENT", "homologacao").lower() == "homologacao"
         self.comunicacao_sefaz = ComunicacaoSefaz(
             self.uf, self.certificado, self.senha, self.homologacao
         )
@@ -388,6 +388,9 @@ class NFCeService:
         # assinatura
         a1 = AssinaturaA1(self.certificado, self.senha)
         xml = a1.assinar(nfce)
+        # Reparse to resolve the default XMLDSig namespace emitted by SignXML.
+        # PyNFe's QR-code XPath requires namespace-qualified signature elements.
+        xml = etree.fromstring(etree.tostring(xml))
 
         # gera e adiciona o qrcode no xml NT2015/003
         xml_com_qrcode, qrcode_url = SerializacaoQrcode().gerar_qrcode(

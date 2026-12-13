@@ -3,15 +3,17 @@ from django.core.exceptions import ImproperlyConfigured
 
 
 def build_order_model():
-    from langchain_google_genai import ChatGoogleGenerativeAI
+    from langchain_openai import ChatOpenAI
 
-    if not settings.AI_MODEL or not settings.GOOGLE_CLOUD_PROJECT:
-        raise ImproperlyConfigured("Configure AI_MODEL and GOOGLE_CLOUD_PROJECT")
-    return ChatGoogleGenerativeAI(
-        model=settings.AI_MODEL,
-        project=settings.GOOGLE_CLOUD_PROJECT,
-        location=settings.GOOGLE_CLOUD_LOCATION,
-        vertexai=True,
+    if not settings.OPENAI_API_KEY:
+        raise ImproperlyConfigured("Configure OPENAI_API_KEY")
+    if not settings.OPENAI_MODEL:
+        raise ImproperlyConfigured("Configure OPENAI_MODEL")
+    return ChatOpenAI(
+        model=settings.OPENAI_MODEL,
+        api_key=settings.OPENAI_API_KEY,
+        temperature=0,
+        max_tokens=1024,
         timeout=30,
         max_retries=2,
     )

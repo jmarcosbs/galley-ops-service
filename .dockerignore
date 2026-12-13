@@ -14,3 +14,10 @@ media
 .pytest_cache
 .mypy_cache
 .env*
+
+# Material de certificado nunca entra na imagem ou no Git
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx

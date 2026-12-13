@@ -59,13 +59,49 @@ class PreparationTests(TestCase):
         with self.assertRaises(VoiceOrderValidationError):
             prepare_draft(draft_id=self.draft.pk, result=result, now=timezone.now())
 
-    def test_required_selection_without_explicit_default_rejected(self):
+    def test_omitted_selection_without_default_stays_empty(self):
+        side = SideDish.objects.create(name="Sem açúcar")
         option = SideDishOption.objects.create()
+        option.side_dishes.add(side)
+        self.item.side_dish_options.add(option)
+        prepared = prepare_draft(
+            draft_id=self.draft.pk,
+            result=interpretation(self.item),
+            now=timezone.now(),
+        )
+        self.assertEqual(prepared.parsed_payload["dishes"][0]["side_dishes"], [])
+        self.assertEqual(prepared.status, OrderDraft.Status.AWAITING)
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_explicit_selection_overrides_default(self):
+        default = SideDish.objects.create(name="Pouco açúcar")
+        selected = SideDish.objects.create(name="Sem açúcar")
+        option = SideDishOption.objects.create(default_side_dish=default)
+        option.side_dishes.add(default, selected)
+        self.item.side_dish_options.add(option)
+        prepared = prepare_draft(
+            draft_id=self.draft.pk,
+            result=interpretation(self.item, items=[dict(
+                dish_id=self.item.uuid, quantity=1, side_dish_ids=[selected.uuid]
+            )]),
+            now=timezone.now(),
+        )
+        self.assertEqual(prepared.parsed_payload["dishes"][0]["side_dishes"],
+                         [{"side_dish_uuid": str(selected.uuid)}])
+
+    def test_conflicting_explicit_choices_in_same_group_are_rejected(self):
+        first = SideDish.objects.create(name="Sem açúcar")
+        second = SideDish.objects.create(name="Bem docinho")
+        option = SideDishOption.objects.create()
+        option.side_dishes.add(first, second)
         self.item.side_dish_options.add(option)
         with self.assertRaises(VoiceOrderValidationError):
             prepare_draft(
                 draft_id=self.draft.pk,
-                result=interpretation(self.item),
+                result=interpretation(self.item, items=[dict(
+                    dish_id=self.item.uuid, quantity=1,
+                    side_dish_ids=[first.uuid, second.uuid]
+                )]),
                 now=timezone.now(),
             )
 

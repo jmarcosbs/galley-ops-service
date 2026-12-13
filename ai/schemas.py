@@ -42,6 +42,18 @@ class ParseResult(Contract):
     general_note: str | None = None
     reason: str | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_rejected_items(cls, data):
+        # Rejections cannot authorize an order; providers may encode no items as null.
+        if (
+            isinstance(data, dict)
+            and data.get("status") == "needs_retry"
+            and data.get("items", []) is None
+        ):
+            return {**data, "items": []}
+        return data
+
     @model_validator(mode="after")
     def complete_or_rejected(self):
         if self.status == "ready":

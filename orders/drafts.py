@@ -52,7 +52,7 @@ def validated_payload(result: ParseResult) -> dict:
             ):
                 selected.append(str(option.default_side_dish.uuid))
                 choices = {str(option.default_side_dish.uuid)}
-            if len(choices) != 1:
+            if len(choices) > 1:
                 raise VoiceOrderValidationError("side_dish")
         # The existing order helper resolves each side to exactly one option.
         if any(sum(side in available[o.pk] for o in options) != 1 for side in selected):

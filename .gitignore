@@ -76,3 +76,10 @@ terraform.rc
 .DS_Store
 Thumbs.db
  
+
+# Material de certificado nunca entra na imagem ou no Git
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx

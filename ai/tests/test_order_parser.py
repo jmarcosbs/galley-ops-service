@@ -48,3 +48,17 @@ class ParserTests(TestCase):
     def test_retry_contains_no_executable_order(self):
         with self.assertRaises(ValidationError):
             ParseResult(**ready(status="needs_retry", reason="ambiguous_item"))
+
+    def test_rejected_null_items_are_normalized_without_order_data(self):
+        result = ParseResult(status="needs_retry", reason="unclear", items=None)
+        self.assertEqual(result.items, [])
+        self.assertIsNone(result.table_number)
+
+    def test_ready_null_items_remain_invalid(self):
+        with self.assertRaises(ValidationError):
+            ParseResult(**ready(items=None))
+
+    def test_rejected_null_items_cannot_include_a_table(self):
+        with self.assertRaises(ValidationError):
+            ParseResult(status="needs_retry", reason="unclear", items=None,
+                        table_number=1, is_outside=False)

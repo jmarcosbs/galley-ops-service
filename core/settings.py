@@ -19,6 +19,9 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
 
+# ALB termina HTTPS e repassa o protocolo original por este header.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
 def env_list(key: str, fallback: list[str]) -> list[str]:
     raw_value = os.environ.get(key)
     if not raw_value:
@@ -90,6 +93,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "core.middleware.HealthCheckHostMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -124,13 +129,18 @@ WSGI_APPLICATION = "core.wsgi.application"
 
 REDIS_HOST = os.environ.get("REDIS_HOST")
 REDIS_PORT = os.environ.get("REDIS_PORT", "6379")
+REDIS_TLS = os.environ.get("REDIS_TLS", "false").lower() == "true"
+REDIS_SCHEME = "rediss" if REDIS_TLS else "redis"
+REDIS_SSL_QUERY = "?ssl_cert_reqs=required" if REDIS_TLS else ""
 
 if REDIS_HOST:
     CHANNEL_LAYERS = {
         "default": {
             "BACKEND": "channels_redis.core.RedisChannelLayer",
             "CONFIG": {
-                "hosts": [(REDIS_HOST, int(REDIS_PORT))],
+                "hosts": [
+                    f"{REDIS_SCHEME}://{REDIS_HOST}:{REDIS_PORT}/0{REDIS_SSL_QUERY}"
+                ],
             },
         }
     }
@@ -144,7 +154,9 @@ else:
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL")
 if not CELERY_BROKER_URL:
     if REDIS_HOST:
-        CELERY_BROKER_URL = f"redis://{REDIS_HOST}:{REDIS_PORT}/0"
+        CELERY_BROKER_URL = (
+            f"{REDIS_SCHEME}://{REDIS_HOST}:{REDIS_PORT}/0{REDIS_SSL_QUERY}"
+        )
     else:
         CELERY_BROKER_URL = "redis://localhost:6379/0"
 
@@ -188,7 +200,7 @@ default_cache_backend = {
 if REDIS_HOST:
     default_cache_backend = {
         "BACKEND": "django_redis.cache.RedisCache",
-        "LOCATION": f"redis://{REDIS_HOST}:{REDIS_PORT}/1",
+        "LOCATION": f"{REDIS_SCHEME}://{REDIS_HOST}:{REDIS_PORT}/1{REDIS_SSL_QUERY}",
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
         },
@@ -208,7 +220,7 @@ IDEMPOTENCY_KEY = {
 if REDIS_HOST:
     IDEMPOTENCY_KEY["LOCK"] = {
         "CLASS": "idempotency_key.locks.redis.MultiProcessRedisLock",
-        "LOCATION": f"redis://{REDIS_HOST}:{REDIS_PORT}/1",
+        "LOCATION": f"{REDIS_SCHEME}://{REDIS_HOST}:{REDIS_PORT}/1{REDIS_SSL_QUERY}",
         "NAME": "galley-ops-idempotency-lock",
         "TTL": 30,
         "ENABLE": True,
@@ -256,6 +268,11 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
 
 
 # Default primary key field type
@@ -315,10 +332,10 @@ LOGGING = {
     },
 }
 
-# Explicit Vertex configuration; no network access during Django startup.
-AI_MODEL = os.environ.get("AI_MODEL", "")
-GOOGLE_CLOUD_PROJECT = os.environ.get("GOOGLE_CLOUD_PROJECT", "famous-fiber-400521")
-GOOGLE_CLOUD_LOCATION = os.environ.get("GOOGLE_CLOUD_LOCATION", "global")
+# AI configuration; no network access during Django startup.
+AWS_REGION = os.environ.get("AWS_REGION", "us-east-2")
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
+OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-4.1-mini")
 
 TELEGRAM_TOKEN = os.environ.get('TELEGRAM_TOKEN', '')
 

@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ai.model_factory import build_order_model
+from ai.table_area import resolve_table_area
 
 
 _CLOSE_INTENT = re.compile(
@@ -46,7 +47,9 @@ class CloseResult(BaseModel):
 
 
 def parse_close_request(text: str) -> CloseResult:
-    model = build_order_model().with_structured_output(CloseResult)
+    model = build_order_model().with_structured_output(
+        CloseResult, method="function_calling"
+    )
     result = model.invoke(
         [
             (
@@ -60,4 +63,10 @@ def parse_close_request(text: str) -> CloseResult:
             ("human", text),
         ]
     )
-    return CloseResult.model_validate(result)
+    result = CloseResult.model_validate(result)
+    if result.status == "ready":
+        outside = resolve_table_area(text)
+        if outside is None:
+            return CloseResult(status="needs_retry", reason="ambiguous_table")
+        result = result.model_copy(update={"is_outside": outside})
+    return result
