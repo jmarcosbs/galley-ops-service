@@ -14,13 +14,15 @@ from printer.types import (
 class PrinterClient:
     def __init__(self):
         self.base_url = (os.environ.get("PRINTER_SERVER_URL") or "").rstrip("/")
+        proxy = (os.environ.get("PRINTER_HTTP_PROXY") or "").strip()
+        self.proxies = {"http": proxy, "https": proxy} if proxy else None
         # token = os.environ.get("PRINTER_TOKEN")
         # envia o content type nos headers
         self.headers = {"Content-Type": "application/json"}
 
     def _post(self, path: str, payload: dict) -> requests.Response:
         url = f"{self.base_url}{path}"
-        response = requests.post(url, json=payload, timeout=10)
+        response = requests.post(url, json=payload, timeout=10, proxies=self.proxies)
         if response.status_code >= 500:
             # Padroniza mensagem de erro do driver para não vazar detalhes internos
             message = "Erro no servidor da impressora"
@@ -37,7 +39,7 @@ class PrinterClient:
         self,
     ) -> PrinterSuccessHealthResponseType | PrinterErrorResponseHealthType:
         url = f"{self.base_url}/health"
-        return requests.get(url, timeout=10)
+        return requests.get(url, timeout=10, proxies=self.proxies)
 
     def print_bar(
         self, order_payload: PrinterOrderInputType
