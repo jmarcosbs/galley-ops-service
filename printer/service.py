@@ -1,4 +1,5 @@
 import os
+from django.conf import settings
 from datetime import date
 from urllib.parse import urlsplit, urlunsplit
 from decimal import Decimal
@@ -21,6 +22,13 @@ class PrintService:
     def __init__(self):
         self.client = PrinterClient()
         self.company_data = self._build_company_data()
+
+    @staticmethod
+    def _job_key(kind: str, object_id: int, role: str, reprint_id=None) -> str:
+        # Set PRINT_JOB_NAMESPACE to a stable deployment name when domains change.
+        namespace = os.environ.get("PRINT_JOB_NAMESPACE") or settings.SERVICE_DOMAIN
+        key = f"{namespace}:{kind}:{object_id}:{role}"
+        return f"{key}:reprint:{reprint_id}" if reprint_id else key
 
     @staticmethod
     def _format_datetime(dt) -> str:
@@ -110,10 +118,10 @@ class PrintService:
             if department == "kitchen"
             else self.client.print_bar
         )
-        response = send(payload)
+        response = send(payload, job_key=self._job_key("order", order.pk, department))
         return (response.status_code == 202, response.status_code, response.text)
 
-    def print_bill(self, settlement: TicketSettlement) -> tuple[bool, int, str]:
+    def print_bill(self, settlement: TicketSettlement, *, reprint_id=None) -> tuple[bool, int, str]:
         ticket = settlement.ticket
         settlement_items = settlement.items.select_related(
             "dish_order__dish",
@@ -247,7 +255,9 @@ class PrintService:
         if settlement.total_taxes:
             payload["total_taxes"] = str(settlement.total_taxes)
 
-        response = self.client.print_bill(payload)
+        response = self.client.print_bill(
+            payload, job_key=self._job_key("settlement", settlement.pk, "bill", reprint_id)
+        )
         success = response.status_code == 202
         return (success, response.status_code, response.text)
 

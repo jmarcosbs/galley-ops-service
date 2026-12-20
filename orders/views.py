@@ -260,8 +260,9 @@ class TicketSettlementReprintView(APIView):
 
         printer_service = PrintService()
         try:
+            from uuid import uuid4
             success, printer_status, printer_response = printer_service.print_bill(
-                settlement
+                settlement, reprint_id=uuid4()
             )
         except Exception as exc:  # pragma: no cover
             logger.exception(

@@ -20,9 +20,12 @@ class PrinterClient:
         # envia o content type nos headers
         self.headers = {"Content-Type": "application/json"}
 
-    def _post(self, path: str, payload: dict) -> requests.Response:
+    def _post(self, path: str, payload: dict, job_key: str | None = None) -> requests.Response:
         url = f"{self.base_url}{path}"
-        response = requests.post(url, json=payload, timeout=10, proxies=self.proxies)
+        headers = dict(self.headers)
+        if job_key:
+            headers["Idempotency-Key"] = job_key
+        response = requests.post(url, json=payload, timeout=10, proxies=self.proxies, headers=headers)
         if response.status_code >= 500:
             # Padroniza mensagem de erro do driver para não vazar detalhes internos
             message = "Erro no servidor da impressora"
@@ -42,19 +45,19 @@ class PrinterClient:
         return requests.get(url, timeout=10, proxies=self.proxies)
 
     def print_bar(
-        self, order_payload: PrinterOrderInputType
+        self, order_payload: PrinterOrderInputType, *, job_key: str | None = None
     ) -> PrinterSuccessResponseType | PrinterErrorResponseType:
-        return self._post("/print-bar", order_payload)
+        return self._post("/print-bar", order_payload, job_key=job_key)
 
     def print_kitchen(
-        self, order_payload: PrinterOrderInputType
+        self, order_payload: PrinterOrderInputType, *, job_key: str | None = None
     ) -> PrinterSuccessResponseType | PrinterErrorResponseType:
-        return self._post("/print-kitchen", order_payload)
+        return self._post("/print-kitchen", order_payload, job_key=job_key)
 
     def print_bill(
-        self, bill_payload: PrinterBillInputType
+        self, bill_payload: PrinterBillInputType, *, job_key: str | None = None
     ) -> PrinterSuccessResponseType | PrinterErrorResponseType:
-        return self._post("/print-bill", bill_payload)
+        return self._post("/print-bill", bill_payload, job_key=job_key)
 
     def print_dashboard_summary(
         self, summary_payload: PrinterDashboardSummaryInputType
