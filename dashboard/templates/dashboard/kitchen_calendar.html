@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calendário da cozinha</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5f3;color:#202521;font:16px system-ui,sans-serif}
+main{max-width:1050px;margin:auto;padding:24px 12px}h1{margin:0 0 6px;font-size:1.8rem}p{color:#555;margin:0 0 24px}
+nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+nav a{padding:10px 14px;border:1px solid #bbb;border-radius:8px;color:inherit;text-decoration:none;background:white}
+h2{font-size:1.25rem;text-align:center;margin:0}.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.week{text-align:center;font-size:.85rem;font-weight:600;padding:6px 0}
+.day,.empty{min-height:88px;border-radius:8px}.day{background:white;border:1px solid #ddd;padding:9px;display:flex;flex-direction:column;justify-content:space-between}
+.empty{background:transparent}.today{border:2px solid #28734b}.count{font-weight:700;color:#16633b;font-size:1.35rem}.zero{color:#767676}
+@media(max-width:480px){main{padding:16px 6px}.grid{gap:3px}.day,.empty{min-height:58px;border-radius:5px}.day{padding:4px;font-size:.8rem}.count{font-size:1rem}.week{font-size:.7rem}nav a{padding:8px}h2{font-size:1rem}}
+</style>
+</head>
+<body><main>
+<h1>Pedidos da cozinha</h1>
+<p>Quantidade de pedidos com itens da cozinha por dia.</p>
+<nav aria-label="Navegação mensal">
+<a href="?month={{ previous }}" aria-label="Mês anterior">←</a>
+<h2>{{ title }}</h2>
+<a href="?month={{ following }}" aria-label="Próximo mês">→</a>
+</nav>
+<div class="grid">
+<div class="week">Dom</div><div class="week">Seg</div><div class="week">Ter</div><div class="week">Qua</div><div class="week">Qui</div><div class="week">Sex</div><div class="week">Sáb</div>
+{% for cell in cells %}
+{% if cell %}<div class="day{% if cell.today %} today{% endif %}"><span>{{ cell.number }}</span><span class="count{% if not cell.count %} zero{% endif %}" aria-label="{{ cell.count }} pedidos">{{ cell.count }}</span></div>
+{% else %}<div class="empty" aria-hidden="true"></div>{% endif %}
+{% endfor %}
+</div>
+</main></body></html>

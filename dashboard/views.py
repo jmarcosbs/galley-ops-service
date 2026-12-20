@@ -1,11 +1,15 @@
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
+from calendar import monthrange
 from decimal import Decimal
 import logging
 
-from django.db.models import Count, Sum
-from django.db.models.functions import Coalesce
+from django.contrib.admin.views.decorators import staff_member_required
+from django.http import HttpResponseBadRequest
+from django.shortcuts import render
+from django.db.models import Count, Sum, Q
+from django.db.models.functions import Coalesce, TruncDate
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -14,7 +18,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from orders.models import TicketSettlement
+from orders.models import Order, TicketSettlement
 from printer.service import PrintService
 
 
@@ -224,3 +228,49 @@ class DashboardAdditionsPrintView(DashboardSummaryView):
             )
 
         return Response(status=status.HTTP_202_ACCEPTED)
+
+
+
+
+@staff_member_required
+def kitchen_calendar(request):
+    """Count orders containing kitchen items by their local creation date."""
+    today = timezone.localdate()
+    try:
+        selected = date.fromisoformat(request.GET.get("month", today.strftime("%Y-%m")) + "-01")
+        # Keep adjacent months representable.
+        if not 2 <= selected.year <= 9998:
+            raise ValueError
+    except ValueError:
+        return HttpResponseBadRequest("Mês inválido. Use AAAA-MM.")
+
+    days_in_month = monthrange(selected.year, selected.month)[1]
+    following = (selected + timedelta(days=days_in_month)).replace(day=1)
+    previous = (selected - timedelta(days=1)).replace(day=1)
+    rows = (
+        Order.objects.filter(
+            created_at__date__gte=selected,
+            created_at__date__lt=following,
+        )
+        .filter(
+            Q(dish_orders__dish__department="kitchen")
+            | Q(dish_orders__custom_dish__department="kitchen")
+        )
+        .annotate(day=TruncDate("created_at"))
+        .values("day")
+        .annotate(total=Count("pk", distinct=True))
+    )
+    counts = {row["day"]: row["total"] for row in rows}
+    cells = [None] * ((selected.weekday() + 1) % 7)
+    for number in range(1, days_in_month + 1):
+        day = selected.replace(day=number)
+        cells.append({"number": number, "count": counts.get(day, 0), "today": day == today})
+    cells += [None] * (-len(cells) % 7)
+    months = ("Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+              "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro")
+    return render(request, "dashboard/kitchen_calendar.html", {
+        "title": f"{months[selected.month - 1]} de {selected.year}",
+        "previous": previous.strftime("%Y-%m"),
+        "following": following.strftime("%Y-%m"),
+        "cells": cells,
+    })
