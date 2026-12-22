@@ -8,7 +8,7 @@ import logging
 from django.contrib.admin.views.decorators import staff_member_required
 from django.http import HttpResponseBadRequest
 from django.shortcuts import render
-from django.db.models import Count, Sum, Q
+from django.db.models import Count, Sum, Q, OuterRef, Subquery, FloatField, Value
 from django.db.models.functions import Coalesce, TruncDate
 from django.utils import timezone
 from rest_framework import status
@@ -18,7 +18,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from orders.models import Order, TicketSettlement
+from orders.models import DishOrder, Order, TicketSettlement, TicketSettlementItem
 from printer.service import PrintService
 
 
@@ -232,30 +232,65 @@ class DashboardAdditionsPrintView(DashboardSummaryView):
 
 
 
+def kitchen_orders():
+    return Order.objects.filter(
+        Q(dish_orders__dish__department="kitchen")
+        | Q(dish_orders__custom_dish__department="kitchen")
+    )
+
+
+def kitchen_item_ranking(day):
+    # Settlement reduces the remaining quantity on DishOrder. Add back only
+    # non-cancelled settlements to recover the quantity ordered.
+    settled = (
+        TicketSettlementItem.objects.filter(
+            dish_order_id=OuterRef("pk"), settlement__canceled=False
+        )
+        .order_by()
+        .values("dish_order_id")
+        .annotate(total=Sum("quantity"))
+        .values("total")
+    )
+    items = (
+        DishOrder.objects.filter(order__created_at__date=day)
+        .filter(Q(dish__department="kitchen") | Q(custom_dish__department="kitchen"))
+        .annotate(settled_quantity=Coalesce(
+            Subquery(settled, output_field=FloatField()), Value(0.0)
+        ))
+        .values("dish_id", "dish__name", "custom_dish_id", "custom_dish__name",
+                "quantity", "settled_quantity")
+    )
+    ranking = {}
+    for item in items:
+        key = ("dish", item["dish_id"]) if item["dish_id"] else ("custom", item["custom_dish_id"])
+        name = item["dish__name"] or item["custom_dish__name"]
+        if key not in ranking:
+            ranking[key] = {"name": name, "quantity": 0}
+        ranking[key]["quantity"] += item["quantity"] + item["settled_quantity"]
+    return sorted(ranking.values(), key=lambda row: (-row["quantity"], row["name"]))
+
+
 @staff_member_required
 def kitchen_calendar(request):
-    """Count orders containing kitchen items by their local creation date."""
     today = timezone.localdate()
     try:
         selected = date.fromisoformat(request.GET.get("month", today.strftime("%Y-%m")) + "-01")
-        # Keep adjacent months representable.
         if not 2 <= selected.year <= 9998:
             raise ValueError
+        day = date.fromisoformat(request.GET["day"]) if request.GET.get("day") else None
+        if day and (day.year, day.month) != (selected.year, selected.month):
+            raise ValueError
     except ValueError:
-        return HttpResponseBadRequest("Mês inválido. Use AAAA-MM.")
+        return HttpResponseBadRequest("Mês ou dia inválido.")
 
     days_in_month = monthrange(selected.year, selected.month)[1]
     following = (selected + timedelta(days=days_in_month)).replace(day=1)
     previous = (selected - timedelta(days=1)).replace(day=1)
+    year_start = date(selected.year, 1, 1)
+    year_end = date(selected.year + 1, 1, 1)
     rows = (
-        Order.objects.filter(
-            created_at__date__gte=selected,
-            created_at__date__lt=following,
-        )
-        .filter(
-            Q(dish_orders__dish__department="kitchen")
-            | Q(dish_orders__custom_dish__department="kitchen")
-        )
+        kitchen_orders()
+        .filter(created_at__date__gte=year_start, created_at__date__lt=year_end)
         .annotate(day=TruncDate("created_at"))
         .values("day")
         .annotate(total=Count("pk", distinct=True))
@@ -263,14 +298,22 @@ def kitchen_calendar(request):
     counts = {row["day"]: row["total"] for row in rows}
     cells = [None] * ((selected.weekday() + 1) % 7)
     for number in range(1, days_in_month + 1):
-        day = selected.replace(day=number)
-        cells.append({"number": number, "count": counts.get(day, 0), "today": day == today})
+        current = selected.replace(day=number)
+        cells.append({"number": number, "date": current.isoformat(),
+                      "count": counts.get(current, 0), "today": current == today,
+                      "selected": current == day})
     cells += [None] * (-len(cells) % 7)
     months = ("Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
               "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro")
+    monthly = [{"name": name, "month": f"{selected.year:04d}-{i:02d}",
+                "count": sum(n for d, n in counts.items() if d.month == i),
+                "selected": i == selected.month}
+               for i, name in enumerate(months, 1)]
+    monthly.sort(key=lambda row: (-row["count"], row["month"]))
     return render(request, "dashboard/kitchen_calendar.html", {
         "title": f"{months[selected.month - 1]} de {selected.year}",
-        "previous": previous.strftime("%Y-%m"),
-        "following": following.strftime("%Y-%m"),
-        "cells": cells,
+        "year": selected.year, "month": selected.strftime("%Y-%m"),
+        "previous": previous.strftime("%Y-%m"), "following": following.strftime("%Y-%m"),
+        "cells": cells, "monthly": monthly, "day": day,
+        "ranking": kitchen_item_ranking(day) if day else [],
     })

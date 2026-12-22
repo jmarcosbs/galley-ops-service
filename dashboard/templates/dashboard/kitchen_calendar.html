@@ -6,19 +6,29 @@
 <title>Calendário da cozinha</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f5f3;color:#202521;font:16px system-ui,sans-serif}
-main{max-width:1050px;margin:auto;padding:24px 12px}h1{margin:0 0 6px;font-size:1.8rem}p{color:#555;margin:0 0 24px}
-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
-nav a{padding:10px 14px;border:1px solid #bbb;border-radius:8px;color:inherit;text-decoration:none;background:white}
-h2{font-size:1.25rem;text-align:center;margin:0}.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+main{max-width:1050px;margin:auto;padding:24px 12px}h1{margin:0 0 6px;font-size:1.8rem}p{color:#555;margin:0 0 18px}
+nav,form{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+a,button,input{font:inherit}nav a,button,input{padding:9px 12px;border:1px solid #bbb;border-radius:8px;color:inherit;background:white}
+a{color:#16633b}nav a{text-decoration:none}button{cursor:pointer}
+h2{font-size:1.25rem;margin:0 0 12px}nav h2{margin:0;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 .week{text-align:center;font-size:.85rem;font-weight:600;padding:6px 0}
-.day,.empty{min-height:88px;border-radius:8px}.day{background:white;border:1px solid #ddd;padding:9px;display:flex;flex-direction:column;justify-content:space-between}
-.empty{background:transparent}.today{border:2px solid #28734b}.count{font-weight:700;color:#16633b;font-size:1.35rem}.zero{color:#767676}
-@media(max-width:480px){main{padding:16px 6px}.grid{gap:3px}.day,.empty{min-height:58px;border-radius:5px}.day{padding:4px;font-size:.8rem}.count{font-size:1rem}.week{font-size:.7rem}nav a{padding:8px}h2{font-size:1rem}}
+.day,.empty{min-height:88px;border-radius:8px}.day{background:white;border:1px solid #ddd;padding:9px;display:flex;flex-direction:column;justify-content:space-between;text-decoration:none;color:inherit}
+.today,.selected{border:2px solid #28734b}.selected{background:#e5f3e9}.count{font-weight:700;color:#16633b;font-size:1.35rem}.zero{color:#767676}
+section{margin-top:24px;background:white;border:1px solid #ddd;border-radius:10px;padding:16px}
+ol{margin:0;padding-left:28px}li{padding:7px 4px;border-bottom:1px solid #eee}li:last-child{border:0}
+li a,.result{display:flex;justify-content:space-between;gap:12px}li a{text-decoration:none}.active{font-weight:700}
+@media(max-width:480px){main{padding:16px 6px}.grid{gap:3px}.day,.empty{min-height:58px;border-radius:5px}.day{padding:4px;font-size:.8rem}.count{font-size:1rem}.week{font-size:.7rem}nav a{padding:8px}nav h2{font-size:1rem}form{flex-wrap:wrap}section{padding:12px}}
 </style>
 </head>
 <body><main>
 <h1>Pedidos da cozinha</h1>
-<p>Quantidade de pedidos com itens da cozinha por dia.</p>
+<p>Quantidade de pedidos com itens da cozinha por dia. Selecione um dia para ver os itens.</p>
+<form method="get">
+<label for="month">Mês</label>
+<input id="month" name="month" type="month" value="{{ month }}" required>
+<button type="submit">Exibir</button>
+</form>
 <nav aria-label="Navegação mensal">
 <a href="?month={{ previous }}" aria-label="Mês anterior">←</a>
 <h2>{{ title }}</h2>
@@ -27,8 +37,22 @@ h2{font-size:1.25rem;text-align:center;margin:0}.grid{display:grid;grid-template
 <div class="grid">
 <div class="week">Dom</div><div class="week">Seg</div><div class="week">Ter</div><div class="week">Qua</div><div class="week">Qui</div><div class="week">Sex</div><div class="week">Sáb</div>
 {% for cell in cells %}
-{% if cell %}<div class="day{% if cell.today %} today{% endif %}"><span>{{ cell.number }}</span><span class="count{% if not cell.count %} zero{% endif %}" aria-label="{{ cell.count }} pedidos">{{ cell.count }}</span></div>
+{% if cell %}<a href="?month={{ month }}&amp;day={{ cell.date }}#itens" class="day{% if cell.today %} today{% endif %}{% if cell.selected %} selected{% endif %}" aria-label="{{ cell.date }}: {{ cell.count }} pedidos"><span>{{ cell.number }}</span><span class="count{% if not cell.count %} zero{% endif %}">{{ cell.count }}</span></a>
 {% else %}<div class="empty" aria-hidden="true"></div>{% endif %}
 {% endfor %}
 </div>
+{% if day %}
+<section id="itens">
+<h2>Itens mais pedidos em {{ day|date:"d/m/Y" }}</h2>
+{% if ranking %}
+<ol>{% for item in ranking %}<li><div class="result"><span>{{ item.name }}</span><strong>{{ item.quantity|floatformat:"-2" }}</strong></div></li>{% endfor %}</ol>
+{% else %}<p>Nenhum item da cozinha neste dia.</p>{% endif %}
+</section>
+{% endif %}
+<section>
+<h2>Ranking de pedidos por mês · {{ year }}</h2>
+<ol>{% for row in monthly %}
+<li><a href="?month={{ row.month }}"{% if row.selected %} class="active" aria-current="true"{% endif %}><span>{{ row.name }}</span><strong>{{ row.count }}</strong></a></li>
+{% endfor %}</ol>
+</section>
 </main></body></html>

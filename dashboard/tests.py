@@ -42,3 +42,22 @@ class KitchenCalendarTests(TestCase):
     def test_invalid_month(self):
         self.client.force_login(self.staff)
         self.assertEqual(self.client.get(self.url, {"month": "invalid"}).status_code, 400)
+
+    def test_year_ranking_and_day_items(self):
+        ticket = Ticket.objects.create(number=2, created_by=self.staff, status=TicketStatus.OPEN)
+        order = Order.objects.create(ticket=ticket, waiter=self.staff)
+        Order.objects.filter(pk=order.pk).update(
+            created_at=datetime(2026, 3, 10, 12, tzinfo=ZoneInfo("America/Sao_Paulo"))
+        )
+        DishOrder.objects.create(order=order, dish=dish(), quantity=3)
+        self.client.force_login(self.staff)
+        response = self.client.get(self.url, {"month": "2026-03", "day": "2026-03-10"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["monthly"][0]["month"], "2026-03")
+        self.assertEqual(response.context["monthly"][0]["count"], 1)
+        self.assertEqual(response.context["ranking"][0]["quantity"], 3)
+
+    def test_day_must_belong_to_selected_month(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(self.url, {"month": "2026-03", "day": "2026-04-01"})
+        self.assertEqual(response.status_code, 400)
