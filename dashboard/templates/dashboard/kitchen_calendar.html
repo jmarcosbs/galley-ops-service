@@ -18,6 +18,14 @@ h2{font-size:1.25rem;margin:0 0 12px}nav h2{margin:0;text-align:center}
 section{margin-top:24px;background:white;border:1px solid #ddd;border-radius:10px;padding:16px}
 ol{margin:0;padding-left:28px}li{padding:7px 4px;border-bottom:1px solid #eee}li:last-child{border:0}
 li a,.result{display:flex;justify-content:space-between;gap:12px}li a{text-decoration:none}.active{font-weight:700}
+.chart-scroll{overflow-x:auto}.chart{display:block;width:100%;min-width:540px;height:auto}
+.chart text{font:13px system-ui,sans-serif;fill:#505750}.gridline{stroke:#dce1dc;stroke-width:1}
+.current-line,.previous-line{fill:none;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.current-line{stroke:#16633b}.previous-line{stroke:#a65c13;stroke-dasharray:7 5}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0;font-size:.9rem}
+.legend span::before{content:"";display:inline-block;width:22px;vertical-align:middle;margin-right:6px;border-top:3px solid #16633b}
+.legend .previous::before{border-top:3px dashed #a65c13}
+details{margin-top:12px}summary{cursor:pointer}table{border-collapse:collapse;width:100%;margin-top:8px}th,td{text-align:right;padding:6px;border-bottom:1px solid #eee}th:first-child,td:first-child{text-align:left}
 @media(max-width:480px){main{padding:16px 6px}.grid{gap:3px}.day,.empty{min-height:58px;border-radius:5px}.day{padding:4px;font-size:.8rem}.count{font-size:1rem}.week{font-size:.7rem}nav a{padding:8px}nav h2{font-size:1rem}form{flex-wrap:wrap}section{padding:12px}}
 </style>
 </head>
@@ -49,6 +57,32 @@ li a,.result{display:flex;justify-content:space-between;gap:12px}li a{text-decor
 {% else %}<p>Nenhum item da cozinha neste dia.</p>{% endif %}
 </section>
 {% endif %}
+<section aria-labelledby="comparison-title">
+<h2 id="comparison-title">Comparação diária de pedidos</h2>
+<p>Pedidos da cozinha no mesmo dia do mês, comparando com o ano anterior.</p>
+<div class="legend"><span>{{ title }}</span><span class="previous">{{ previous_title }}</span></div>
+<div class="chart-scroll">
+<svg class="chart" viewBox="0 0 760 250" role="img" aria-label="Comparação diária entre {{ title }} e {{ previous_title }}">
+{% for tick in chart.ticks %}
+<line class="gridline" x1="48" y1="{{ tick.y }}" x2="728" y2="{{ tick.y }}"></line>
+<text x="38" y="{{ tick.y }}" text-anchor="end" dominant-baseline="middle">{{ tick.value }}</text>
+{% endfor %}
+{% for label in chart.labels %}
+<text x="{{ label.x }}" y="232" text-anchor="middle">{{ label.day }}</text>
+{% endfor %}
+<polyline class="previous-line" points="{{ chart.previous_line }}"></polyline>
+<polyline class="current-line" points="{{ chart.current_line }}"></polyline>
+</svg>
+</div>
+<details><summary>Ver valores por dia</summary>
+<table>
+<thead><tr><th scope="col">Dia</th><th scope="col">{{ title }}</th><th scope="col">{{ previous_title }}</th></tr></thead>
+<tbody>{% for row in chart.rows %}
+<tr><th scope="row">{{ row.day }}</th><td>{{ row.current|default_if_none:"—" }}</td><td>{{ row.previous|default_if_none:"—" }}</td></tr>
+{% endfor %}</tbody>
+</table>
+</details>
+</section>
 <section>
 <h2>Ranking de pedidos por mês · {{ year }}</h2>
 <ol>{% for row in monthly %}

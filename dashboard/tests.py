@@ -61,3 +61,27 @@ class KitchenCalendarTests(TestCase):
         self.client.force_login(self.staff)
         response = self.client.get(self.url, {"month": "2026-03", "day": "2026-04-01"})
         self.assertEqual(response.status_code, 400)
+
+    def test_chart_compares_same_month_previous_year(self):
+        ticket = Ticket.objects.create(number=3, created_by=self.staff, status=TicketStatus.OPEN)
+        item = dish()
+        for year, month in [(2025, 1), (2026, 1)]:
+            order = Order.objects.create(ticket=ticket, waiter=self.staff)
+            Order.objects.filter(pk=order.pk).update(
+                created_at=datetime(year, month, 4, 12, tzinfo=ZoneInfo("America/Sao_Paulo"))
+            )
+            DishOrder.objects.create(order=order, dish=item, quantity=1)
+        self.client.force_login(self.staff)
+        response = self.client.get(self.url, {"month": "2026-01"})
+        self.assertEqual(response.status_code, 200)
+        fourth = response.context["chart"]["rows"][3]
+        self.assertEqual(fourth, {"day": 4, "current": 1, "previous": 1})
+        self.assertEqual(response.context["previous_title"], "Janeiro de 2025")
+
+    def test_chart_marks_days_outside_month(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(self.url, {"month": "2024-02"})
+        rows = response.context["chart"]["rows"]
+        self.assertEqual(len(rows), 29)
+        self.assertIsNone(rows[28]["previous"])
+        self.assertEqual(rows[28]["current"], 0)

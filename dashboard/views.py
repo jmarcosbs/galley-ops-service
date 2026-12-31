@@ -270,6 +270,51 @@ def kitchen_item_ranking(day):
     return sorted(ranking.values(), key=lambda row: (-row["quantity"], row["name"]))
 
 
+def kitchen_daily_counts(start, end):
+    rows = (
+        kitchen_orders()
+        .filter(created_at__date__gte=start, created_at__date__lt=end)
+        .annotate(day=TruncDate("created_at"))
+        .values("day")
+        .annotate(total=Count("pk", distinct=True))
+    )
+    return {row["day"]: row["total"] for row in rows}
+
+
+def kitchen_month_chart(selected, previous, counts):
+    previous_end = previous + timedelta(days=monthrange(previous.year, previous.month)[1])
+    counts = {**counts, **kitchen_daily_counts(previous, previous_end)}
+    current_days = monthrange(selected.year, selected.month)[1]
+    previous_days = monthrange(previous.year, previous.month)[1]
+    current = [counts.get(selected.replace(day=i), 0) for i in range(1, current_days + 1)]
+    earlier = [counts.get(previous.replace(day=i), 0) for i in range(1, previous_days + 1)]
+    length = max(current_days, previous_days)
+    maximum = max(current + earlier + [0])
+    step = max(1, (maximum + 3) // 4)
+
+    def x(day):
+        return 48 + (day - 1) * 680 / (length - 1)
+
+    def points(values):
+        return " ".join(
+            f"{x(i):.1f},{210 - value * 190 / (step * 4):.1f}"
+            for i, value in enumerate(values, 1)
+        )
+
+    labels = [i for i in (1, 5, 10, 15, 20, 25, 30) if i <= length]
+    if length - labels[-1] >= 3:
+        labels.append(length)
+    return {
+        "current_line": points(current), "previous_line": points(earlier),
+        "ticks": [{"y": f"{210 - i * 190 / 4:.1f}", "value": i * step}
+                  for i in range(5)],
+        "labels": [{"x": f"{x(i):.1f}", "day": i} for i in labels],
+        "rows": [{"day": i, "current": current[i - 1] if i <= current_days else None,
+                  "previous": earlier[i - 1] if i <= previous_days else None}
+                 for i in range(1, length + 1)],
+    }
+
+
 @staff_member_required
 def kitchen_calendar(request):
     today = timezone.localdate()
@@ -288,14 +333,9 @@ def kitchen_calendar(request):
     previous = (selected - timedelta(days=1)).replace(day=1)
     year_start = date(selected.year, 1, 1)
     year_end = date(selected.year + 1, 1, 1)
-    rows = (
-        kitchen_orders()
-        .filter(created_at__date__gte=year_start, created_at__date__lt=year_end)
-        .annotate(day=TruncDate("created_at"))
-        .values("day")
-        .annotate(total=Count("pk", distinct=True))
-    )
-    counts = {row["day"]: row["total"] for row in rows}
+    counts = kitchen_daily_counts(year_start, year_end)
+    comparison = selected.replace(year=selected.year - 1)
+    chart = kitchen_month_chart(selected, comparison, counts)
     cells = [None] * ((selected.weekday() + 1) % 7)
     for number in range(1, days_in_month + 1):
         current = selected.replace(day=number)
@@ -315,5 +355,6 @@ def kitchen_calendar(request):
         "year": selected.year, "month": selected.strftime("%Y-%m"),
         "previous": previous.strftime("%Y-%m"), "following": following.strftime("%Y-%m"),
         "cells": cells, "monthly": monthly, "day": day,
+        "chart": chart, "previous_title": f"{months[comparison.month - 1]} de {comparison.year}",
         "ranking": kitchen_item_ranking(day) if day else [],
     })
